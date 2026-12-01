@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0e10">
+<meta name="description" content="Rift Runner — Éclipse : course infinie en trois dimensions, trains, toits, planches et saisons.">
+<title>Rift Runner — Éclipse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0e10'/%3E%3Cpath d='M16 5l9 9-9 13-9-13z' fill='none' stroke='%23e5c07b' stroke-width='2'/%3E%3C/svg%3E">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header class="topbar">
+  <button class="wordmark" data-go="home" aria-label="Rift Runner, sanctuaire">
+    <svg class="rr-emblem" viewBox="0 0 42 36" aria-hidden="true"><path fill="currentColor" d="M8 3h25l-4 6H14l-2 4h13l9-10h7L26 21l6 12h-9l-5-11h-7L5 33H0l12-24H5z"/></svg><span>RIFT RUNNER</span>
+  </button>
+  <nav class="main" id="nav" aria-label="Navigation principale"></nav>
+  <div class="header-end"><div class="utilities" id="wallet"></div><button class="profile-button" data-go="profile" id="profile-face" aria-label="Profil"></button><button class="header-settings icon-btn" data-act="settings" aria-label="Réglages"><i data-icon="gear"></i></button></div>
+</header>
+
+<main id="screens"></main>
+
+<footer id="controlbar">
+  <span class="ctrls" id="ctrls"></span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <button class="icon-btn" id="soundbtn" aria-label="Son"></button>
+    <button class="icon-btn" data-go="settings" aria-label="Réglages"><i data-icon="gear"></i></button>
+  </span>
+</footer>
+
+<section id="arena" hidden aria-label="Course">
+  <canvas id="track"></canvas>
+  <div class="hud">
+    <div class="top">
+      <div>
+        <div class="stats">
+          <div class="stat"><small id="hud-modelabel">Score</small><b id="hud-score">0</b></div>
+          <div class="stat"><small id="hud-distlabel">Distance</small><b><span id="hud-dist">0</span><em style="font-style:normal;font-size:.6em"> m</em></b></div>
+          <div class="stat mult"><small id="hud-multlabel">Multi.</small><b id="hud-mult">×1</b></div>
+        </div>
+        <div class="chaserbar"><span id="hud-chaserlabel">Poursuite</span><div class="meter"><span id="hud-chaser" style="width:100%"></span></div></div>
+      </div>
+      <div class="right">
+        <span class="coins"><i data-icon="shard"></i><b id="hud-coins">0</b></span>
+        <span class="coins" style="color:var(--rift)"><i data-icon="key"></i><b id="hud-keys">0</b></span>
+        <button id="pause" data-act="pause" aria-label="Pause"><i data-icon="pause"></i></button>
+      </div>
+    </div>
+    <div id="powerrow"></div><div id="combo-meter" hidden></div>
+    <div class="objective" id="hud-objective" hidden></div>
+    <div class="playbottom" id="playbottom"></div>
+    <div id="touchhint"></div>
+  </div>
+  <div id="callout"></div>
+  <div id="tutorial" hidden></div>
+  <div id="saveprompt" hidden></div>
+</section>
+
+<dialog id="dialog"><div id="dialog-inner"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>/*__JS__*/</script>
+</body>
+</html>
