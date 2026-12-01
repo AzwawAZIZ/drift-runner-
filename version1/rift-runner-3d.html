@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Rift Runner — Éclipse 3D</title>
+<style>
+  :root {
+    --bg: #0a0807;
+    --gold: #e5c07b;
+    --gold-bright: #ffe0a3;
+    --ember: #ff8c42;
+    --cyan: #7fd9ff;
+    --text: #f4efe6;
+    --muted: #a69c92;
+    --serif: Georgia, 'Times New Roman', serif;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: var(--sans); touch-action: none;
+  }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+  #loading {
+    position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 40%, #1a100c, #0a0807);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.4s ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; inset: 0; z-index: 10; pointer-events: none;
+    padding: clamp(12px, 2vw, 24px);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .hud-stats { display: flex; gap: clamp(14px, 2.5vw, 28px); align-items: baseline; }
+  .hud-stat small {
+    display: block; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: rgba(244, 239, 230, 0.62); font-weight: 700;
+  }
+  .hud-stat b {
+    font-family: var(--serif); font-size: clamp(22px, 3.2vw, 34px);
+    text-shadow: 0 3px 14px rgba(0,0,0,0.85); color: #fff;
+  }
+  .hud-stat.mult b { color: var(--gold-bright); }
+  .pursuer-wrap { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(244,239,230,0.72); }
+  .pursuer-bar { width: min(170px, 34vw); height: 6px; border-radius: 99px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.16); overflow: hidden; }
+  .pursuer-bar > span { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff5252, #ffb454); transition: width 0.15s linear; }
+  #combo-badge {
+    align-self: flex-start; padding: 5px 12px; border-radius: 6px;
+    background: rgba(28,16,12,0.82); border-left: 3px solid var(--ember);
+    color: var(--gold-bright); font-weight: 800; font-size: 13px; letter-spacing: 0.05em;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  #combo-badge.hidden { display: none; }
+  .hud-right { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+  .currency-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(14,12,11,0.72); border: 1px solid rgba(229,192,123,0.3); font-weight: 700; font-size: 14px; color: var(--gold-bright); text-shadow: 0 2px 8px #000; }
+  .currency-pill.keys { border-color: rgba(127,217,255,0.35); color: var(--cyan); }
+  .icon-btn { width: 40px; height: 40px; border-radius: 10px; background: rgba(14,12,11,0.72); border: 1px solid rgba(255,255,255,0.18); color: #fff; font-size: 16px; cursor: pointer; display: grid; place-items: center; }
+  .icon-btn:hover { background: rgba(255,255,255,0.14); }
+
+  /* ---------- ÉCRANS ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    padding: 20px; pointer-events: auto;
+    background: radial-gradient(circle at 50% 45%, rgba(18,12,10,0.35), rgba(8,6,6,0.82));
+    transition: opacity 0.3s ease;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .card {
+    width: min(520px, 92vw); background: rgba(18,15,14,0.88); border: 1px solid rgba(229,192,123,0.28);
+    border-radius: 16px; padding: 30px 26px; backdrop-filter: blur(14px);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.78), inset 0 1px 0 rgba(255,224,163,0.14); text-align: center;
+  }
+  .eyebrow { font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin-bottom: 8px; }
+  h1.title { font-family: var(--serif); font-size: clamp(34px, 6.5vw, 54px); line-height: 0.96; margin: 0 0 6px; letter-spacing: 0.04em;
+    background: linear-gradient(180deg, #fff7e2 0%, var(--gold) 58%, #9e6b32 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 18px rgba(0,0,0,0.7)); }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 22px; line-height: 1.45; }
+  .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 22px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: var(--text); transition: transform 0.12s, filter 0.15s, background 0.15s; }
+  .btn:hover { background: rgba(255,255,255,0.12); border-color: var(--panel-border); }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: linear-gradient(180deg, #ffbe76, #e67e22); color: #1c1108; border-color: #ffd8a8; box-shadow: 0 10px 28px -8px rgba(230,126,34,0.7); font-size: 16px; padding: 14px 30px; }
+  .btn.primary:hover { filter: brightness(1.08); }
+
+  .controls { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 12px; color: var(--muted); line-height: 1.7; }
+  kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.18); color: var(--gold-bright); font-family: var(--sans); font-size: 11px; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="loading">
+  <div style="color:var(--gold-bright);font-weight:800;letter-spacing:0.2em;font-size:12px">RIFT RUNNER · ÉCLIPSE 3D</div>
+  <div style="margin-top:10px;color:var(--muted);font-size:11px">Initialisation WebGL…</div>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="hud-left">
+      <div class="hud-stats">
+        <div class="hud-stat"><small>Score</small><b id="hud-score">0</b></div>
+        <div class="hud-stat mult"><small>Multi.</small><b id="hud-mult">×1</b></div>
+        <div class="hud-stat"><small>Distance</small><b id="hud-dist">0</b><em style="font-style:normal;font-size:.6em"> m</em></div>
+      </div>
+      <div class="pursuer-wrap"><span>Poursuite</span><div class="pursuer-bar"><span id="hud-chaser"></span></div></div>
+      <div id="combo-badge" class="hidden">Combo ×<span id="combo-val">1</span></div>
+    </div>
+    <div class="hud-right">
+      <span class="currency-pill">💎 <b id="hud-coins">0</b></span>
+      <span class="currency-pill keys">🔑 <b id="hud-keys">0</b></span>
+      <button class="icon-btn" id="btn-pause" aria-label="Pause">⏸</button>
+    </div>
+  </div>
+</div>
+
+<div id="menu-home" class="overlay">
+  <div class="card">
+    <div class="eyebrow">Rift Runner — Éclipse</div>
+    <h1 class="title">ÉDITION 3D</h1>
+    <p class="subtitle">Courez sur les toits des trains. Éclipse sombre, rails en acier, ombres portées. WebGL temps réel.</p>
+    <div class="btn-row">
+      <button class="btn primary" id="btn-start">Lancer la course</button>
+    </div>
+    <div class="controls">
+      <strong>Commandes :</strong> <kbd>← →</kbd> Voies &nbsp; <kbd>↑</kbd> Saut &nbsp; <kbd>↓</kbd> Glisse &nbsp; <kbd>B</kbd> Planche
+    </div>
+  </div>
+</div>
+
+<div id="menu-over" class="overlay hidden">
+  <div class="card">
+    <div class="eyebrow">Course terminée</div>
+    <h1 class="title" id="over-title">Crash</h1>
+    <p class="subtitle" id="over-sub">Distance : <b id="over-dist">0</b> m &nbsp;·&nbsp; Score : <b id="over-score">0</b></p>
+    <div class="btn-row">
+      <button class="btn primary" id="btn-replay">Rejouer</button>
+      <button class="btn" id="btn-home">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+// ============================================================
+// RIFT RUNNER — ÉCLIPSE 3D (WebGL / Three.js)
+// Logique + rendu 3D réaliste stylisé
+// ============================================================
+
+const LANES = [-2.6, 0, 2.6];
+const PH = 1.72, PR = 0.34, GRAV = 40, JUMP_V = 13.4;
+const TRAIN_H = PH * 2.1, TRAIN_W = 2.6 * 0.85;
+const SEG_LEN = 24;
+
+let renderer, scene, camera, sunLight, hemiLight, playerLight;
+let world, tracks, obstacles, pickups, fx, sky, embers;
+let playerMesh, playerShadow;
+let clock = new THREE.Clock();
+let G = {
+  state: 'menu', // menu | running | paused | over
+  p: null, objs: [], z: 0, speed: 19, time: 0, score: 0, coins: 0, keys: 0,
+  chaser: 8, stumbleT: 0, invuln: 0, shake: 0, combo: 0, comboTimer: 0,
+  roofTime: 0, jumps: 0, trainsPassed: 0, currentGroundY: 0, supportObj: null,
+  cameraY: 4.4, fovBoost: 0
+};
+
+// ---------- Matériaux PBR ----------
+let MAT = {};
+function initMaterials() {
+  MAT = {
+    ballast: new THREE.MeshStandardMaterial({ color: 0x6d5b46, roughness: 1, metalness: 0.05 }),
+    sleeper: new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.9, metalness: 0.1 }),
+    rail: new THREE.MeshStandardMaterial({ color: 0x8a7355, roughness: 0.3, metalness: 0.85 }),
+    railBright: new THREE.MeshStandardMaterial({ color: 0xc2a37a, roughness: 0.15, metalness: 0.95 }),
+    stone: new THREE.MeshStandardMaterial({ color: 0x5a4d41, roughness: 0.9, metalness: 0.05 }),
+    stoneDark: new THREE.MeshStandardMaterial({ color: 0x3b322b, roughness: 0.95, metalness: 0.02 }),
+    darkIron: new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.5, metalness: 0.8 }),
+    brass: new THREE.MeshStandardMaterial({ color: 0xb07a4f, roughness: 0.35, metalness: 0.82 }),
+    trainDark: new THREE.MeshStandardMaterial({ color: 0x5b3a27, roughness: 0.45, metalness: 0.7 }),
+    trainRoof: new THREE.MeshStandardMaterial({ color: 0x443a32, roughness: 0.55, metalness: 0.6 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x16222c, emissive: 0x2a1a10, emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.9 }),
+    headlight: new THREE.MeshBasicMaterial({ color: 0xffd699 }),
+    beam: new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.12, depthWrite: false }),
+    player: new THREE.MeshStandardMaterial({ color: 0xe5c07b, roughness: 0.6, metalness: 0.2 }),
+    playerDark: new THREE.MeshStandardMaterial({ color: 0x8a7355, roughness: 0.7, metalness: 0.1 }),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffbc55, emissive: 0xc89b4a, emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.9 }),
+    shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }),
+  };
+}
+
+// ---------- Initialisation Three.js ----------
+function initThree() {
+  const cv = document.getElementById('game-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  onResize();
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x140c0a);
+  scene.fog = new THREE.FogExp2(0x140c0a, 0.009);
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 500);
+  camera.position.set(0, 4.4, 8.6);
+  camera.lookAt(0, 2, 40);
+
+  hemiLight = new THREE.HemisphereLight(0x4a3f38, 0x1a100c, 0.7);
+  scene.add(hemiLight);
+
+  sunLight = new THREE.DirectionalLight(0xffa64d, 1.8);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 200;
+  sunLight.shadow.camera.left = -30; sunLight.shadow.camera.right = 30;
+  sunLight.shadow.camera.top = 30; sunLight.shadow.camera.bottom = -10;
+  sunLight.position.set(-10, 30, -20);
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  playerLight = new THREE.PointLight(0xff9b4a, 1.0, 25);
+  scene.add(playerLight);
+
+  world = new THREE.Group();
+  tracks = new THREE.Group();
+  obstacles = new THREE.Group();
+  pickups = new THREE.Group();
+  fx = new THREE.Group();
+  scene.add(world, tracks, obstacles, pickups, fx);
+
+  initMaterials();
+  buildSkyAndEclipse();
+  buildEmberParticles();
+  buildTrackPool();
+  buildPlayerMesh();
+
+  window.addEventListener('resize', onResize);
+}
+
+function onResize() {
+  if (!renderer || !camera) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+
+// ---------- Ciel & éclipse ----------
+function buildSkyAndEclipse() {
+  sky = new THREE.Group();
+  const skyGeo = new THREE.SphereGeometry(260, 40, 25);
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0x0c0a09, fog: false, side: THREE.BackSide });
+  sky.add(new THREE.Mesh(skyGeo, skyMat));
+
+  const ecZ = -200, ecY = 42;
+  const blackSun = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshBasicMaterial({ color: 0x050406, fog: false }));
+  blackSun.position.set(0, ecY, ecZ);
+  sky.add(blackSun);
+
+  const corona = new THREE.Mesh(new THREE.RingGeometry(19.5, 26, 80), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false }));
+  corona.position.set(0, ecY, ecZ - 0.4);
+  sky.add(corona);
+
+  const outerGlow = new THREE.Mesh(new THREE.RingGeometry(24, 44, 80), new THREE.MeshBasicMaterial({ color: 0xd95b24, transparent: true, opacity: 0.25, side: THREE.DoubleSide, fog: false }));
+  outerGlow.position.set(0, ecY, ecZ - 0.8);
+  sky.add(outerGlow);
+
+  const silMat = new THREE.MeshBasicMaterial({ color: 0x120d0e, fog: false });
+  for (let i = 0; i < 20; i++) {
+    const ang = -Math.PI * 0.8 + (i / 19) * Math.PI * 0.65;
+    const dist = 165 + (i % 4) * 12;
+    const x = Math.sin(ang) * dist;
+    const z = -Math.cos(ang) * dist;
+    const h = 28 + (i * 13 % 38);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(6 + (i % 3) * 2.5, h, 4), silMat);
+    spire.position.set(x, h * 0.4 - 5, z);
+    sky.add(spire);
+  }
+  scene.add(sky);
+}
+
+function buildEmberParticles() {
+  const count = 200;
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 40;
+    pos[i * 3 + 1] = 0.3 + Math.random() * 12;
+    pos[i * 3 + 2] = -Math.random() * 140;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xffa64d, size: 0.18, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+  embers = new THREE.Points(geo, mat);
+  embers.userData = { pos, count };
+  scene.add(embers);
+}
+
+// ---------- Piste ----------
+const trackSegments = [];
+function buildTrackPool() {
+  for (let i = 0; i < 12; i++) {
+    const seg = new THREE.Group();
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(12, 0.5, SEG_LEN), MAT.ballast);
+    bed.position.set(0, -0.25, 0); bed.receiveShadow = true;
+    seg.add(bed);
+    const sleepGeo = new THREE.BoxGeometry(2.4, 0.1, 0.4);
+    const railGeo = new THREE.BoxGeometry(0.1, 0.14, SEG_LEN);
+    for (const lx of LANES) {
+      for (let z = -SEG_LEN/2 + 1; z < SEG_LEN/2; z += 1.7) {
+        const sl = new THREE.Mesh(sleepGeo, MAT.sleeper);
+        sl.position.set(lx, 0.05, z); sl.receiveShadow = true;
+        seg.add(sl);
+      }
+      for (const off of [-0.95, 0.95]) {
+        const rail = new THREE.Mesh(railGeo, MAT.rail);
+        rail.position.set(lx + off, 0.17, 0); rail.receiveShadow = true;
+        seg.add(rail);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, SEG_LEN), MAT.railBright);
+        top.position.set(lx + off, 0.24, 0);
+        seg.add(top);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const px = side * 7.2;
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, SEG_LEN), MAT.stone);
+      plat.position.set(px, 0.58, 0); plat.castShadow = true; plat.receiveShadow = true;
+      seg.add(plat);
+      const para = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, SEG_LEN), MAT.stoneDark);
+      para.position.set(px + side*1.05, 1.0, 0); para.castShadow = true; para.receiveShadow = true;
+      seg.add(para);
+    }
+    seg.visible = false;
+    tracks.add(seg);
+    trackSegments.push(seg);
+  }
+}
+function updateTracks() {
+  const centerZ = G.z;
+  const segZ = Math.floor(centerZ / SEG_LEN) * SEG_LEN;
+  for (let i = 0; i < 12; i++) {
+    const seg = trackSegments[i];
+    const z = segZ + (i - 6) * SEG_LEN;
+    seg.position.set(0, 0, z);
+    seg.visible = true;
+  }
+  for (const seg of trackSegments) {
+    const dz = seg.position.z - centerZ;
+    if (dz < -SEG_LEN*2 || dz > SEG_LEN*8) seg.visible = false;
+  }
+}
+
+// ---------- Joueur 3D ----------
+function buildPlayerMesh() {
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.35), MAT.player);
+  torso.position.set(0, 1.1, 0); torso.castShadow = true;
+  g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), MAT.playerDark);
+  head.position.set(0, 1.55, 0); head.castShadow = true;
+  g.add(head);
+  for (const sx of [-0.18, 0.18]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.2), MAT.playerDark);
+    leg.position.set(sx, 0.5, 0); leg.castShadow = true;
+    g.add(leg);
+  }
+  for (const sx of [-0.34, 0.34]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.14), MAT.player);
+    arm.position.set(sx, 1.05, 0.1); arm.castShadow = true;
+    g.add(arm);
+  }
+  const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12), MAT.playerDark);
+  helm.position.set(0, 1.62, 0); helm.rotation.x = Math.PI/2;
+  g.add(helm);
+  playerMesh = g;
+  scene.add(g);
+
+  const shadowGeo = new THREE.CircleGeometry(0.55, 32);
+  playerShadow = new THREE.Mesh(shadowGeo, MAT.shadow);
+  playerShadow.rotation.x = -Math.PI/2;
+  playerShadow.position.y = 0.02;
+  scene.add(playerShadow);
+}
+
+// ---------- Objets 3D ----------
+function createTrainMesh(o) {
+  const g = new THREE.Group();
+  const w = o.w, h = o.h, d = o.d;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MAT.trainDark);
+  body.position.set(0, h/2, 0); body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w*0.98, 0.25, d*0.98), MAT.trainRoof);
+  roof.position.set(0, h+0.12, 0); roof.castShadow = true; roof.receiveShadow = true;
+  g.add(roof);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), MAT.brass);
+  band.position.set(0, h*0.42, 0);
+  g.add(band);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w*0.85, h*0.35), MAT.glass);
+  glass.position.set(w/2+0.01, h*0.62, 0); glass.rotation.y = -Math.PI/2;
+  g.add(glass);
+  const glass2 = glass.clone();
+  glass2.position.set(-w/2-0.01, h*0.62, 0); glass2.rotation.y = Math.PI/2;
+  g.add(glass2);
+  for (const wx of [-0.75, -0.2, 0.2, 0.75]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 16), MAT.darkIron);
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(wx, 0.2, d/2 - 0.5); wheel.castShadow = true;
+    g.add(wheel);
+    const w2 = wheel.clone();
+    w2.position.set(wx, 0.2, -d/2 + 0.5);
+    g.add(w2);
+  }
+  const ph1 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), MAT.headlight);
+  ph1.position.set(-w*0.35, h*0.2, d/2+0.02);
+  g.add(ph1);
+  const ph2 = ph1.clone();
+  ph2.position.set(w*0.35, h*0.2, d/2+0.02);
+  g.add(ph2);
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(1.2, 14, 16), MAT.beam);
+  beam.position.set(0, h*0.15, d/2 + 8); beam.rotation.x = Math.PI;
+  beam.visible = false;
+  g.add(beam);
+  g.userData = { obj: o, beam, swayPhase: Math.random()*Math.PI*2 };
+  return g;
+}
+function updateTrainMesh(mesh, o) {
+  mesh.position.set(o.x, 0, o.z);
+  const beam = mesh.userData.beam;
+  if (o.headlights || o.oncoming) {
+    beam.visible = true;
+    beam.material.opacity = 0.15 + Math.sin(clock.getElapsedTime()*6)*0.05;
+  } else { beam.visible = false; }
+  if (o.isMoving) {
+    mesh.userData.swayPhase = (mesh.userData.swayPhase || 0) + 0.05;
+    mesh.position.x = o.x + Math.sin(mesh.userData.swayPhase)*0.14;
+  }
+}
+
+function createSimpleObstacle(o) {
+  const mat = o.style === 'gate' ? MAT.stoneDark : MAT.stone;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.userData = { obj: o };
+  return mesh;
+}
+function updateSimpleObstacle(mesh, o) {
+  mesh.position.set(o.x, o.h/2, o.z);
+  mesh.visible = true;
+}
+
+function createPickupMesh(o) {
+  let mesh;
+  if (o.type === 'coin') {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16), MAT.coin);
+    mesh.rotation.x = Math.PI/2;
+  } else if (o.type === 'key') {
+    mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), MAT.key);
+  } else {
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), MAT.brass);
+  }
+  mesh.castShadow = true;
+  mesh.userData = { obj: o };
+  return mesh;
+}
+function updatePickupMesh(mesh, o) {
+  mesh.position.set(o.x, o.y, o.z);
+  mesh.visible = !o.taken;
+  const t = clock.getElapsedTime();
+  mesh.position.y = o.y + Math.sin(t*4 + (o.seed||0))*0.12;
+  mesh.rotation.y = t*3;
+}
+
+// ---------- Logique de jeu ----------
+function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function laneOf(x){ let best=0, bd=99; LANES.forEach((lx,i)=>{ const d=Math.abs(lx-x); if(d<bd){bd=d;best=i;} }); return best; }
+
+function startRun() {
+  G.state = 'running';
+  G.p = { lane:1, x:0, y:0, vy:0, z:0, grounded:true, roll:0, state:'run', airJumps:0, phase:0, coyote:0, jumpBuffer:0, prevLane:1, stumbleT:0, lastLaneTime:-5 };
+  G.objs = []; G.z = 0; G.speed = 19; G.time = 0; G.score = 0; G.coins = 0;
+  G.chaser = 8; G.combo = 0; G.roofTime = 0;
+  document.getElementById('menu-home').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('menu-over').classList.add('hidden');
+  spawnOpening(0);
+  for (let i=0;i<6;i++) spawnChunk();
+}
+
+function spawnOpening(z) {
+  // Rampe + train au départ pour montrer le gameplay
+  const lane = LANES[1];
+  const rampD = 8;
+  const trD = 14;
+  G.objs.push({ type:'train', style:'train', x:lane, z:z+76, w:TRAIN_W, h:TRAIN_W, d:trD, y0:0, walk:true, sev:'hard', hit:false });
+  G.objs.push({ type:'ramp', style:'ramp', x:lane, z:z+63, w:2.3, h:TRAIN_H, d:rampD, y0:0, walk:true, sev:'soft', hit:false });
+  for (let i=0;i<7;i++) G.objs.push({ type:'pick', pick:true, style:'pickup', x:lane, z:z+68+i*2.55, y:TRAIN_H+0.8, w:0.5, h:0.5, d:0.5, taken:false, seed:Math.random()*99 });
+}
+
+function spawnChunk() {
+  const z = G.z + 100 + Math.random()*60;
+  const lane = LANES[Math.floor(Math.random()*3)];
+  const kind = Math.random();
+  if (kind < 0.45) {
+    // Train avec rampe
+    const trD = 6.6*(1 + (Math.random()<0.5?1:0)) + 1;
+    const rampD = Math.max(5.6, TRAIN_H/0.32);
+    G.objs.push({ type:'ramp', style:'ramp', x:lane, z:z - trD/2 - rampD/2, w:2.3, h:TRAIN_H, d:rampD, y0:0, walk:true, sev:'soft', hit:false });
+    const tr = { type:'train', style:'train', x:lane, z:z, w:TRAIN_W, h:TRAIN_H, d:trD, y0:0, walk:true, sev:'hard', hit:false, isMoving: Math.random()<0.3, speed: G.speed*(1.4+Math.random()*0.4), triggerZ: G.z + 200 + Math.random()*120, headlights:false };
+    G.objs.push(tr);
+    for (let i=0;i<7;i++) G.objs.push({ type:'pick', pick:true, style:'pickup', x:lane, z:z - trD/2 + 3 + i*2.2, y:TRAIN_H+0.8, w:0.5,h:0.5,d:0.5, taken:false, seed:Math.random()*99 });
+  } else if (kind < 0.7) {
+    // Barrière simple
+    G.objs.push({ type:'barrier', style:'barrier', x:lane, z:z, w:2.3, h:1.0, d:0.8, y0:0, walk:false, sev:'soft', hit:false });
+  } else {
+    // Portique
+    G.objs.push({ type:'gate', style:'gate', x:lane, z:z, w:2.4, h:1.25, d:0.8, y0:0, walk:false, sev:'soft', hit:false });
+  }
+}
+
+// ---------- Boucle de jeu ----------
+function updateGame(dt) {
+  if (G.state !== 'running') return;
+  dt = Math.min(dt, 0.05);
+  const p = G.p;
+  G.time += dt;
+  G.z += G.speed * dt;
+  p.z += G.speed * dt;
+
+  // Vitesse croissante
+  const cruise = 19 + Math.min(25, G.time*0.3);
+  G.speed = lerp(G.speed, cruise, 1 - Math.pow(0.001, dt));
+  G.fovBoost = clamp((G.speed - 26)/22, 0, 1);
+
+  // Latéral
+  const tx = LANES[p.lane];
+  p.x = lerp(p.x, tx, 1 - Math.pow(0.0001, dt * 20 * 0.12));
+  p.tilt = lerp(p.tilt||0, 0, dt*5);
+
+  // Vertical
+  const wasGrounded = p.grounded;
+  // Calcul du sol
+  let ground = 0;
+  G.supportObj = null;
+  for (const o of G.objs) {
+    if (!o.walk) continue;
+    if (p.z < o.z - o.d/2 + 0.05 || p.z > o.z + o.d/2 - 0.05) continue;
+    if (p.x < o.x - o.w/2 + 0.08 || p.x > o.x + o.w/2 - 0.08) continue;
+    let top = o.h;
+    if (o.style === 'ramp') {
+      const z0 = o.z - o.d/2, z1 = o.z + o.d/2;
+      const t = clamp((p.z - z0)/o.d, 0, 1);
+      top = o.h * t;
+    }
+    if (o.style === 'train' && p.y < top - 0.35) continue;
+    if (top <= p.y + 0.8 && top > ground) { ground = top; G.supportObj = o; }
+  }
+  G.currentGroundY = ground;
+
+  p.vy -= GRAV * dt;
+  p.y += p.vy * dt;
+  if (p.y <= ground) {
+    p.y = ground; p.vy = 0; p.grounded = true; p.airJumps = 0;
+    if (p.state === 'jump') p.state = 'run';
+    if (p.jumpBuffer > 0) doJump();
+  } else {
+    p.grounded = false;
+    if (wasGrounded && p.vy < 0) p.coyote = 0.105;
+  }
+  p.coyote = Math.max(0, p.coyote - dt);
+  p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+
+  if (p.grounded && p.y > 0) G.roofTime += dt;
+
+  // Portage par train mobile
+  if (p.grounded && G.supportObj && G.supportObj.style === 'train' && G.supportObj.isMoving && G.supportObj.speed > G.speed) {
+    p.z += (G.supportObj.speed - G.speed) * dt;
+    G.z = p.z;
+  }
+
+  // Collisions objets
+  const dz = G.speed * dt;
+  for (let i = G.objs.length - 1; i >= 0; i--) {
+    const o = G.objs[i];
+    if (o.vz && (o.z - p.z) < 95) o.z += o.vz * dt;
+    if (o.isMoving && !o.vz) o.z += (o.speed - G.speed) * dt;
+    if (!o.headlights && o.triggerZ != null && p.z >= o.triggerZ) {
+      o.headlights = true;
+    }
+    const rel = o.z - p.z;
+    if (o.pick) {
+      if (!o.taken && rel > -1.6 && rel < 1.3 && Math.abs(o.x - p.x) < 1.05) {
+        o.taken = true;
+        G.coins++;
+        G.score += 10;
+      }
+      continue;
+    }
+    // Collision train / obstacle
+    const zO0 = o.z - o.d/2, zO1 = o.z + o.d/2;
+    const zP0 = p.z - 0.38, zP1 = p.z + 0.38;
+    if (zO1 > zP0 && zO0 < zP1) {
+      const xO0 = o.x - o.w/2, xO1 = o.x + o.w/2;
+      if (p.x + PR > xO0 + 0.06 && p.x - PR < xO1 - 0.06) {
+        const y0 = o.y0 || 0, y1 = y0 + o.h;
+        const ph = p.roll > 0 ? 0.92 : PH;
+        if (o.style === 'train') {
+          const onRoof = p.y >= y1 - 0.35 && p.y <= y1 + 1.6;
+          if (onRoof) {
+            if (p.vy <= 0 && p.y <= y1 + 0.12) { p.y = y1; p.vy = 0; p.grounded = true; }
+          } else {
+            const closing = dz - (o.vz || 0);
+            const hitFace = closing > 0 && p.z + 0.38 > zO0 - 0.45 && (p.z - dz) + 0.38 <= zO0 + 0.45;
+            if (hitFace) {
+              if (!o.hit) { o.hit = true; gameOver(); }
+            } else {
+              if (!o.hit) {
+                o.hit = true;
+                p.lane = p.prevLane != null ? p.prevLane : p.lane;
+                p.x = LANES[p.lane];
+                G.stumbleT = 0.55;
+                G.shake = 0.7;
+                G.chaser = Math.max(0, G.chaser - 2);
+              }
+            }
+          }
+        } else if (o.style === 'barrier' || o.style === 'gate') {
+          if (p.roll > 0 && o.style === 'gate' && p.y < 0.2) { /* glissé sous le portique */ }
+          else if (p.y + 0.06 < y1 && p.y + ph > y0) {
+            if (!o.hit) { o.hit = true; gameOver(); }
+          }
+        }
+      }
+    }
+    if (!o.scored && rel < -o.d/2 - 0.45) {
+      o.scored = true;
+      if (!o.hit) G.trainsPassed++;
+    }
+  }
+
+  // Nettoyage
+  G.objs = G.objs.filter(o => o.z - p.z > -30);
+
+  // Spawn
+  while (G.objs.filter(o=>!o.pick).length < 4) spawnChunk();
+
+  // Poursuite
+  if (G.stumbleT <= 0 && G.chaser < 8) G.chaser = Math.min(8, G.chaser + dt*0.55);
+  if (G.chaser <= 0) gameOver();
+  G.stumbleT = Math.max(0, G.stumbleT - dt);
+  if (G.shake > 0) G.shake = Math.max(0, G.shake - dt*3);
+
+  // Score
+  G.score += G.speed * dt * 1.0;
+}
+
+// ---------- Entrées ----------
+function doJump() {
+  p = G.p;
+  const sneakerBoost = 1;
+  p.vy = JUMP_V * sneakerBoost;
+  p.coyote = 0; p.jumpBuffer = 0; p.grounded = false; p.state = 'jump';
+  G.jumps++;
+}
+
+function handleInput(action) {
+  if (G.state !== 'running') return;
+  const p = G.p;
+  if (action === 'left' || action === 'right') {
+    const nl = clamp(p.lane + (action === 'left' ? -1 : 1), 0, 2);
+    if (nl !== p.lane) { p.prevLane = p.lane; p.lane = nl; }
+    p.tilt = action === 'left' ? -0.35 : 0.35;
+  } else if (action === 'jump') {
+    if (p.grounded || p.coyote > 0) { doJump(); }
+    else if (p.vy < 0) p.jumpBuffer = 0.15;
+  } else if (action === 'roll') {
+    if (p.grounded) { p.roll = 0.62; p.state = 'roll'; }
+    else { p.pendingRoll = true; p.vy = Math.min(p.vy, -22); }
+  }
+}
+
+function gameOver() {
+  G.state = 'over';
+  document.getElementById('menu-over').classList.remove('hidden');
+  document.getElementById('over-title').textContent = 'Crash';
+  document.getElementById('over-dist').textContent = Math.floor(G.z);
+  document.getElementById('over-score').textContent = Math.floor(G.score);
+}
+
+// ---------- Rendu 3D ----------
+function syncScene() {
+  // Piste
+  updateTracks();
+
+  // Obstacles
+  for (const child of [...obstacles.children]) {
+    const o = child.userData.obj;
+    if (!G.objs.includes(o)) {
+      obstacles.remove(child);
+      if (child.geometry) child.geometry.dispose();
+      child.traverse(c => { if (c.material) c.material.dispose(); });
+    }
+  }
+  for (const o of G.objs) {
+    if (o.pick) continue;
+    let mesh = null;
+    for (const m of obstacles.children) { if (m.userData.obj === o) { mesh = m; break; } }
+    if (!mesh) {
+      mesh = (o.style === 'train') ? createTrainMesh(o) : createSimpleObstacle(o);
+      obstacles.add(mesh);
+    }
+    if (o.style === 'train') updateTrainMesh(mesh, o);
+    else updateSimpleObstacle(mesh, o);
+  }
+
+  // Pickups
+  for (const child of [...pickups.children]) {
+    if (child.userData.obj && child.userData.obj.taken) {
+      pickups.remove(child);
+      if (child.geometry) child.geometry.dispose();
+      child.traverse(c => { if (c.material) c.material.dispose(); });
+    }
+  }
+  for (const o of G.objs) {
+    if (!o.pick) continue;
+    let mesh = null;
+    for (const m of pickups.children) { if (m.userData.obj === o) { mesh = m; break; } }
+    if (!mesh) { mesh = createPickupMesh(o); pickups.add(mesh); }
+    updatePickupMesh(mesh, o);
+  }
+
+  // Joueur
+  if (G.p && playerMesh) {
+    playerMesh.position.set(G.p.x, G.p.y, G.p.z);
+    const t = clock.getElapsedTime();
+    if (G.p.grounded && G.p.state === 'run') {
+      const bob = Math.abs(Math.sin(t*10))*0.06;
+      playerMesh.position.y = G.p.y + bob;
+      playerMesh.rotation.z = (G.p.tilt||0)*0.4;
+    } else {
+      playerMesh.rotation.z = 0;
+      if (!G.p.grounded) playerMesh.rotation.x = Math.min(G.p.vy*0.05, 0.6);
+      else playerMesh.rotation.x = 0;
+    }
+    playerLight.position.set(G.p.x, G.p.y+1, G.p.z);
+
+    // Ombre de contact
+    const gy = G.currentGroundY != null ? G.currentGroundY : 0;
+    playerShadow.position.set(G.p.x, gy + 0.02, G.p.z);
+    const hgt = Math.max(0.2, 1 - gy/8);
+    playerShadow.scale.set(hgt, hgt, 1);
+    playerShadow.material.opacity = 0.45 * hgt * (1 - Math.min(gy/10, 0.7));
+    playerShadow.visible = true;
+  }
+
+  // Caméra
+  if (G.p) {
+    const targetCamY = 4.4 + Math.min(G.p.y, 16)*0.55;
+    G.cameraY = lerp(G.cameraY, targetCamY, 0.15);
+    camera.position.y = G.cameraY;
+    camera.position.z = G.p.z + 8.6;
+    camera.position.x = G.p.x * 0.35;
+    camera.lookAt(G.p.x*0.4, G.p.y*0.5 + 1.2, G.p.z + 22);
+    if (G.p.tilt) camera.rotation.z = (G.p.tilt||0)*0.1;
+    else camera.rotation.z = 0;
+  }
+
+  // Embers
+  if (embers) {
+    const pos = embers.userData.pos;
+    const count = embers.userData.count;
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < count; i++) {
+      pos[i*3+2] += G.speed*0.015;
+      if (pos[i*3+2] > G.p.z + 30) pos[i*3+2] = G.p.z - 100;
+      pos[i*3+1] = 1 + Math.sin(t*2 + i)*0.6;
+    }
+    embers.geometry.attributes.position.needsUpdate = true;
+    embers.position.z = G.p.z;
+  }
+
+  // Lumière soleil vers joueur
+  sunLight.target.position.set(G.p ? G.p.x : 0, 0, G.p ? G.p.z + 10 : 10);
+  sunLight.target.updateMatrixWorld();
+}
+
+// ---------- HUD ----------
+function updateHUD() {
+  if (G.state !== 'running') return;
+  document.getElementById('hud-score').textContent = Math.floor(G.score);
+  document.getElementById('hud-dist').textContent = Math.floor(G.z);
+  document.getElementById('hud-mult').textContent = '×1';
+  document.getElementById('hud-coins').textContent = G.coins;
+  document.getElementById('hud-keys').textContent = 0;
+  document.getElementById('hud-chaser').style.width = clamp(G.chaser/8*100, 0, 100) + '%';
+  document.getElementById('combo-badge').classList.toggle('hidden', G.combo === 0);
+  document.getElementById('combo-val').textContent = G.combo;
+}
+
+// ---------- Boucle principale ----------
+let lastT = 0;
+function loop(ts) {
+  const dt = lastT ? clamp((ts - lastT)/1000, 0, 0.1) : 0;
+  lastT = ts;
+  if (G.state === 'running') {
+    updateGame(dt);
+    syncScene();
+    updateHUD();
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// ---------- Contrôles ----------
+function setupInput() {
+  document.addEventListener('keydown', e => {
+    if (G.state === 'menu') {
+      if (e.code === 'Enter') startRun();
+      return;
+    }
+    if (G.state === 'over') {
+      if (e.code === 'Enter') { location.reload(); }
+      return;
+    }
+    if (G.state !== 'running') return;
+    const map = { ArrowLeft:'left', KeyA:'left', KeyQ:'left', ArrowRight:'right', KeyD:'right', ArrowUp:'jump', KeyW:'jump', KeyZ:'jump', ArrowDown:'roll', KeyS:'roll', Space:'jump', KeyB:'board' };
+    const a = map[e.code];
+    if (a) { e.preventDefault(); handleInput(a); }
+  });
+  // Tactile
+  let fx = null, fy = null;
+  document.getElementById('game-canvas').addEventListener('pointerdown', e => { fx = e.clientX; fy = e.clientY; });
+  document.getElementById('game-canvas').addEventListener('pointerup', e => {
+    if (fx === null) return;
+    const dx = e.clientX - fx, dy = e.clientY - fy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+    if (Math.abs(dx) > Math.abs(dy)) handleInput(dx > 0 ? 'right' : 'left');
+    else handleInput(dy > 0 ? 'roll' : 'jump');
+    fx = null; fy = null;
+  });
+  document.getElementById('btn-start').addEventListener('click', startRun);
+  document.getElementById('btn-replay').addEventListener('click', () => { location.reload(); });
+  document.getElementById('btn-home').addEventListener('click', () => { location.reload(); });
+  document.getElementById('btn-pause').addEventListener('click', () => {
+    G.state = G.state === 'running' ? 'paused' : 'running';
+  });
+}
+
+// ---------- Démarrage ----------
+function main() {
+  document.getElementById('loading').classList.add('hidden');
+  initThree();
+  setupInput();
+  requestAnimationFrame(loop);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', main);
+} else {
+  main();
+}
+
+</script>
+</body>
+</html>
